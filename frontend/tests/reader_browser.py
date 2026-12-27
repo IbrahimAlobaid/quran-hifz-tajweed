@@ -37,6 +37,43 @@ def check_navigation(page):
     expect(page.locator("#page")).to_have_value("604")
 
 
+def check_pen_on_phone(page):
+    # Page 604 starts with al-Ikhlas. Its first word used to be behind
+    # the wrapping pen instructions or even the clear-all button.
+    word = page.locator("#mushaf .w").first
+    word.tap()  # reveal the controls
+    frame = page.locator("#mushaf-frame")
+    sheet = page.locator("#sheet")
+    desktop = page.viewport_size
+    for width, height in [(390, 844), (320, 568), (430, 932)]:
+        page.set_viewport_size({"width": width, "height": height})
+        page.evaluate("window.scrollTo(0, 0)")
+        before = frame.bounding_box()["y"]
+        page.locator("#v-pen").tap()
+        expect(sheet).to_be_hidden()
+        bar = page.locator("#pen-bar").bounding_box()
+        assert word.bounding_box()["y"] >= bar["y"] + bar["height"], width
+        word.tap()
+        expect(word).to_have_class(re.compile("is-marked"))
+        word.tap()
+        expect(page.locator("#pen-clear")).to_be_disabled()
+        page.locator("#pen-done").tap()
+        expect(page.locator("#pen-bar")).to_be_hidden()
+        assert abs(frame.bounding_box()["y"] - before) < 1
+
+    # Moving an open side panel to a phone should leave room for marking
+    # without overwriting the desktop preference.
+    page.set_viewport_size(desktop)
+    page.locator("#fab-tj").tap()
+    page.locator("#v-pen").tap()
+    expect(sheet).to_be_visible()
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(sheet).to_be_hidden()
+    page.set_viewport_size(desktop)
+    expect(sheet).to_be_visible()
+    page.locator("#pen-done").tap()
+
+
 def check_partial_review(page):
     page.evaluate("""() => {
         localStorage.setItem('hifz.plan.v1', JSON.stringify({
@@ -78,15 +115,16 @@ def check_missing_timing(page):
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        tab = browser.new_page()
+        tab = browser.new_page(has_touch=True, reduced_motion="reduce")
         errors = []
         tab.on("pageerror", lambda error: errors.append(str(error)))
         tab.set_default_timeout(20000)
         tab.goto(BASE, wait_until="domcontentloaded")
         expect(tab.locator("#st-ayah")).to_contain_text("النبإ", timeout=20000)
         check_navigation(tab)
+        check_pen_on_phone(tab)
         check_partial_review(tab)
         check_missing_timing(tab)
         assert not errors, errors
         browser.close()
-        print("Reader navigation, partial review and missing timing passed")
+        print("Reader navigation, phone pen, partial review and missing timing passed")

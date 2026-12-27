@@ -83,7 +83,10 @@ export class Viewer {
     $("fab-tj").addEventListener("click", () => { this.sheetTab(this.firstPanel()); this.openSheet(); });
     $("sheet-close").addEventListener("click", () => this.setSheet("closed"));
     this.dragSheet();
-    matchMedia("(min-width: 1200px)").addEventListener("change", () => this.setSheet(this.sheetState));
+    const defaultSheet = () => wide() && this.settings.panelOpen !== false ? "half" : "closed";
+    matchMedia("(min-width: 1200px)").addEventListener("change", () => {
+      this.setSheet(this.penOn ? defaultSheet() : this.sheetState);
+    });
 
     this.carousel();
     this.bars();
@@ -93,7 +96,7 @@ export class Viewer {
     new ResizeObserver(() => $("view-hifz").style.setProperty("--dock-h", `${dock.offsetHeight}px`)).observe(dock);
 
     this.initSettings();
-    this.setSheet(wide() && this.settings.panelOpen !== false ? "half" : "closed");
+    this.setSheet(defaultSheet());
   }
 
   /** Turn one page (dir 1 = next) with the same slide as a swipe: the arrow keys. */
@@ -349,7 +352,12 @@ export class Viewer {
   // ── pen ──────────────────────────────────────────────
   setPen(on) {
     this.penOn = on;
-    if (on) this.showBars(true);
+    if (on) {
+      this.showBars(true);
+      // A bottom sheet can cover the text below the pen tools. The desktop
+      // side panel has its own column and can stay open.
+      if (!wide()) this.setSheet("closed");
+    }
     $("v-pen").setAttribute("aria-pressed", String(on));
     $("pen-bar").hidden = !on;
     document.body.classList.toggle("pen-on", on);

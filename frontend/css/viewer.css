@@ -279,6 +279,16 @@ body.in-hifz .topbar { display: none; } /* the reading page has its own bar */
 .settings .btn--primary { width: 100%; margin-top: var(--space-4); justify-content: center; height: var(--control-md); }
 
 /* ── phones ────────────────────────────────────────── */
+/* Reserve the actual height of the tools, including wrapped pen instructions.
+   On short screens or with detailed options open, let the stack scroll away
+   so the first line is still reachable above the player. */
+@media (max-width: 1199px) {
+  .pen-on .vtop { position: relative; }
+}
+@media (max-width: 1199px) and (min-height: 480px) {
+  .pen-on:not(.is-detailed) .vtop { position: sticky; }
+}
+
 @media (max-width: 600px) {
   .vbar { padding: var(--space-1) var(--space-2); }
   .vbtn { width: 40px; height: 40px; }
