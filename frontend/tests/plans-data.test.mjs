@@ -100,3 +100,31 @@ test("the 60 hizbs start in order, each on the page of its first ayah", () => {
   });
   assert.equal(index.hizb[39][0], 392); // الحزب ٤٠: القصص ٥١
 });
+
+test("thirds of page 604 enter review surah by surah until the whole page is learned", () => {
+  const plan = { dir: "back", known: 0, amount: "third" };
+  const list = portions(index, plan);
+  const review = (done) => today(index, plan, list, { done, day: done });
+  const ikhlas = { s: 112, from: 1, to: 4 };
+  const falaq = { s: 113, from: 1, to: 5 };
+  assert.deepEqual(review(0).nearPartial, []);
+  assert.deepEqual(review(1).near, []);
+  assert.equal(review(1).nearCount, 0);
+  assert.deepEqual(review(1).nearPartial, [ikhlas]);
+  assert.deepEqual(review(2).nearPartial, [ikhlas, falaq]);
+  assert.deepEqual(review(3).near, [[604, 604]]);
+  assert.deepEqual(review(3).nearPartial, []);
+  assert.equal(review(3).farTotal, 0);
+});
+
+test("partial review coexists with full pages and merges adjacent ayahs of one surah", () => {
+  for (const amount of ["half", "third"]) {
+    const plan = { dir: "fwd", known: 1, amount };
+    const list = portions(index, plan);
+    const done = list.findIndex((p) => p.pages[0] === 3 && p.part === p.parts);
+    const t = today(index, plan, list, { done, day: 2 });
+    assert.deepEqual(t.near, [[1, 2]]);
+    assert.deepEqual(t.nearPartial, [{ s: 2, from: 6, to: list[done].segs[0].from - 1 }]);
+    assert.equal(t.farTotal, 23);
+  }
+});

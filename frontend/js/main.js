@@ -129,7 +129,7 @@ function updateViewer() {
 /** Open mushaf page P with ayah `at` {s, n} current (the hizb and ayah pickers). */
 function openAt(P, at) {
   P = clampPage(P);
-  if (isPage() && P === settings.page && segs.length) return goToAyah(at.s, at.n);
+  if (isPage() && P === settings.page && segs.length && !ui.play.disabled) return goToAyah(at.s, at.n);
   if (!isPage()) setUnitUI?.("page");
   save({ unit: "page", page: P });
   player.stop();
@@ -190,15 +190,16 @@ async function loadSelection({ at = null } = {}) {
       const P = clampPage(settings.page);
       ui.page.value = P;
       next = await segsForPage(P);
+      if (token !== loadToken) return;
       save({ page: P });
       ui.pageNavLabel.textContent = `الصفحة ${ar(P)} من ${ar(PAGES)}`;
     } else {
       const s = await api.surah(settings.surah);
+      if (token !== loadToken) return;
       const { from, to } = clampRange(s);
       save({ from, to });
       next = [{ s, from, to }];
     }
-    if (token !== loadToken) return;
     segs = next;
     pagePass = 1;
     view.render(segs, { layout: isPage() ? "page" : "flow", page: settings.page, after: isPage() ? surahAfter(settings.page) : null });
@@ -209,7 +210,7 @@ async function loadSelection({ at = null } = {}) {
     tafsir.setSelection(segs);
     muts.mark(segs, ui.mushaf);
     const i = at ? Math.max(0, segIndex(at.s)) : 0;
-    await activate(i, { ayah: at?.n, token });
+    await activate(i, { ayah: at?.n, initial: true });
     if (token !== loadToken) return;
     showState("");
   } catch (e) {
@@ -222,19 +223,21 @@ async function loadSelection({ at = null } = {}) {
  * Make segment `i` the one the player works on.
  * opts: ayah (start ayah), word (play from that word), play (start playing).
  */
-async function activate(i, { ayah = null, word = null, play = false, token = null } = {}) {
+async function activate(i, { ayah = null, word = null, play = false, initial = false } = {}) {
   const mine = ++actToken;
+  const selection = loadToken;
   const seg = segs[i];
   ui.play.disabled = true;
   let t;
   try { t = await api.timings(settings.rid, seg.s.id); }
   catch (e) {
-    if (token != null) throw e; // loadSelection shows it with a retry button
+    if (mine !== actToken || selection !== loadToken) return;
+    if (initial) throw e; // loadSelection shows it with a retry button
     ui.play.disabled = false;
     ui.stDetail.textContent = e.message || "تعذّر تحميل توقيتات القارئ.";
     return;
   }
-  if (mine !== actToken || (token != null && token !== loadToken)) return;
+  if (mine !== actToken || selection !== loadToken) return;
   act = i;
   player.load(t, t.audio);
   player.setOptions({ rangeRepeat: segs.length > 1 ? 1 : settings.rangeRepeat });
@@ -247,6 +250,7 @@ async function activate(i, { ayah = null, word = null, play = false, token = nul
   updateStatus();
   refreshCacheState();
   if (word != null || play) player.jump(player.cur, word);
+  return true;
 }
 
 function onAyahChanged() {
@@ -273,7 +277,7 @@ const segIndex = (s) => segs.findIndex((x) => x.s.id === s);
 
 /** Select a word (and its ayah, when idle) without starting playback. */
 async function pickWord(s, n, p) {
-  if (s !== cur().s.id) await activate(segIndex(s), { ayah: n });
+  if (s !== cur().s.id && !await activate(segIndex(s), { ayah: n })) return;
   view.select(s, n, p);
   const w = view.wordData(s, n, p);
   panel.showWord(w, n, {
@@ -333,11 +337,19 @@ player.addEventListener("done", async () => {
     const rr = settings.rangeRepeat;
     if (rr === 0 || pagePass < rr) { pagePass++; return activate(0, { play: true }); }
     pagePass = 1;
-    await activate(0);
+    if (!await activate(0)) return;
   }
   ui.stDetail.textContent = isPage() ? "اكتملت الصفحة. اضغط تشغيل للبدء من جديد." : "اكتمل المقطع. اضغط تشغيل للبدء من جديد.";
 });
-player.addEventListener("error", ({ detail }) => { ui.stDetail.textContent = detail.message; });
+player.addEventListener("error", ({ detail }) => {
+  if (detail.missingAyah) {
+    view.clearWord();
+    ui.fill.style.width = "0";
+    ui.progress.setAttribute("aria-valuenow", "0");
+    viewer.showBars(true);
+  }
+  ui.stDetail.textContent = detail.message;
+});
 player.addEventListener("buffering", ({ detail }) => { ui.play.classList.toggle("is-loading", detail.on); });
 player.addEventListener("gap", ({ detail }) => {
   ui.gapBox.hidden = !detail.ms;
@@ -366,6 +378,7 @@ view.addEventListener("ayahclick", ({ detail }) => {
 
 ui.play.addEventListener("click", () => player.toggle());
 function step(dir) {
+  if (ui.play.disabled) return;
   if (dir > 0 && player.cur >= player.range.to && act < segs.length - 1) return activate(act + 1, { play: true });
   if (dir < 0 && player.cur <= player.range.from && act > 0) return activate(act - 1, { ayah: segs[act - 1].to, play: true });
   dir > 0 ? player.next() : player.prev();
@@ -470,7 +483,7 @@ document.addEventListener("keydown", (e) => {
   if (document.body.classList.contains("in-learn")) return; // learn and plans pages
   if (document.body.classList.contains("grid-open") || document.querySelector("dialog[open]")) return;
   if (e.target.closest("input, select, textarea") || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.code === "Space" && !e.target.closest(".w, button")) { if (settings.withReciter) { e.preventDefault(); player.toggle(); } }
+  if (e.code === "Space" && !e.target.closest(".w, button")) { if (settings.withReciter && !ui.play.disabled) { e.preventDefault(); player.toggle(); } }
   // RTL: left = forward. On a mushaf page the arrows turn the page, as in a printed mushaf;
   // in an ayah range they move between ayahs.
   else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -574,6 +587,7 @@ function route() {
 
 // ── boot ───────────────────────────────────────────────
 async function boot() {
+  ui.play.disabled = true;
   fillRepeatSelect(ui.ayahRepeat, 10, "مرات");
   fillRepeatSelect(ui.rangeRepeat, 10, "مرات");
   ui.ayahRepeat.value = settings.ayahRepeat;

@@ -7,7 +7,7 @@
  * A requestAnimationFrame loop reports the time so the view can highlight the
  * word being recited (word segments are [pos, start, end] in ms).
  */
-import { lastStartingBefore } from "./util.js";
+import { ar, lastStartingBefore } from "./util.js";
 
 const END_SLACK_MS = 40;
 const CONTIGUOUS_MS = 350;
@@ -86,7 +86,7 @@ export class Player extends EventTarget {
 
   async play() {
     const v = this.verse;
-    if (!v) return;
+    if (!v) return this._missingTiming(this.cur);
     if (this.inGap) { this._endGap(); return; }
     const t = this.audio.currentTime * 1000;
     const elsewhere = this.perAyah && this.audio.getAttribute("src") !== v.url;
@@ -119,7 +119,7 @@ export class Player extends EventTarget {
 
   /** Jump to an ayah (and optionally a word inside it) and play. */
   jump(n, wordPos = null) {
-    if (!this.verses.has(n)) return;
+    if (!this.verses.has(n)) return this._missingTiming(n);
     this._clearGap();
     this.cur = n;
     this.ayahPass = 1;
@@ -146,6 +146,19 @@ export class Player extends EventTarget {
   }
 
   // ── internals ──────────────────────────────────────────
+  // Never skip an ayah or let chapter audio continue without a known boundary.
+  _missingTiming(n) {
+    this.pause();
+    this.cur = n;
+    this.ayahPass = 1;
+    this._positioned = false;
+    this._emit("ayah");
+    this._emit("error", {
+      missingAyah: n,
+      message: `توقيت الآية ${ar(n)} غير متاح لهذا القارئ. اختر قارئًا آخر.`,
+    });
+  }
+
   _seek(ms) {
     const url = this.perAyah && this.verse?.url;
     if (url && this.audio.getAttribute("src") !== url) this.audio.src = url;
@@ -212,11 +225,12 @@ export class Player extends EventTarget {
       return;
     }
 
+    const v = this.verses.get(nextN);
+    if (!v) return this._missingTiming(nextN);
     const gap = this._gapMs();
     const changed = nextN !== this.cur;
     this.cur = nextN;
     if (changed) this._emit("ayah");
-    const v = this.verse;
     const contiguous = changed && Math.abs(v.from - prev.to) < CONTIGUOUS_MS;
 
     if (gap > 0) {

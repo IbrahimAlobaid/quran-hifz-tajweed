@@ -206,10 +206,21 @@ export class PlansView {
     } else {
       rows.push(this.track("new", "الحفظ الجديد", "أتممت حفظ ما في الخطة. الحمد لله.", "انتقل الآن إلى مرحلة الإتقان في قسم المراجعة.", []));
     }
-    rows.push(t.nearCount
-      ? this.track("near", "مراجعة القريب", pagesLabel(t.near), `${count(t.nearCount, "page")}، تسمّعها كلها كل يوم قبل الحفظ.`,
-        [el("a", { class: "btn", href: hifzHash({ page: t.near[0][0] }) }, "افتح")])
-      : this.track("near", "مراجعة القريب", "تبدأ من الغد.", "ما تحفظه اليوم تسمّعه كل يوم مدة ٢٠ يومًا.", []));
+    if (t.nearPartial.length) {
+      const labels = t.nearPartial.map((s) => this.segText(s));
+      const links = t.nearPartial.map((s) =>
+        el("a", { class: "btn", href: hifzHash(s) }, `راجع ${this.names.get(s.s)}`));
+      if (t.nearCount) {
+        labels.unshift(pagesLabel(t.near));
+        links.unshift(el("a", { class: "btn", href: hifzHash({ page: t.near[0][0] }) }, "افتح الصفحات"));
+      }
+      rows.push(this.track("near", "مراجعة القريب", labels.join("، "), "سمّع ما حفظته فقط قبل الحفظ الجديد.", links));
+    } else if (t.nearCount) {
+      rows.push(this.track("near", "مراجعة القريب", pagesLabel(t.near), `${count(t.nearCount, "page")}، تسمّعها كلها كل يوم قبل الحفظ.`,
+        [el("a", { class: "btn", href: hifzHash({ page: t.near[0][0] }) }, "افتح")]));
+    } else {
+      rows.push(this.track("near", "مراجعة القريب", "تبدأ من الغد.", "ما تحفظه اليوم تسمّعه كل يوم مدة ٢٠ يومًا.", []));
+    }
     rows.push(t.farCount
       ? this.track("far", "مراجعة البعيد", pagesLabel(t.far), `${count(t.farCount, "page")}، اليوم ${ar((st.day % t.cycle) + 1)} من ${ar(t.cycle)} في دورة تمرّ على ${count(t.farTotal, "page")}.`,
         [el("a", { class: "btn", href: hifzHash({ page: t.far[0][0] }) }, "افتح")])

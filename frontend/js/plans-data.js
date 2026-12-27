@@ -127,6 +127,17 @@ export function today(index, plan, list, { done, day }) {
     ps.forEach((p) => nearPages.add(p));
   }
 
+  // Portions of a page are always learned in ayah order, even when going
+  // backwards through the mushaf. Only the newest page can be unfinished.
+  let nearPartial = [];
+  if (next && next.part > 1) {
+    const page = next.pages[0];
+    const firstNew = next.segs[0];
+    nearPages.delete(page);
+    nearPartial = toSegs(index.pages[page - 1].filter(([s, n]) =>
+      s < firstNew.s || (s === firstNew.s && n < firstNew.from)));
+  }
+
   // far: whole pages memorized before the near window, plus the known juz
   const nearStart = learned.length - near.length;
   const done_pages = new Set(knownPages(index, plan.known));
@@ -151,6 +162,7 @@ export function today(index, plan, list, { done, day }) {
     next,
     near: toRanges([...nearPages]),
     nearCount: nearPages.size,
+    nearPartial,
     far: toRanges(far),
     farCount: far.length,
     farTotal: farAll.length,
